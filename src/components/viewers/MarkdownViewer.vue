@@ -8,6 +8,14 @@ import { useMermaidRenderer } from '@/composables/markdown/useMermaidRenderer'
 import { useThemeStore } from '@/stores/themeStore'
 import { useRouter } from 'vue-router'
 import { useDocsStore, parseRawUrl } from '@/stores/docstree'
+import {
+  DEMO_DEFAULT_HEIGHT,
+  DEMO_MAX_HEIGHT,
+  DEMO_MESSAGE_HEIGHT,
+  DEMO_MESSAGE_THEME,
+  buildDemoDocument,
+  collectThemeVars,
+} from '@/service/markdown/demoFrame'
 
 const props = defineProps({
   src: { type: String, required: true },
@@ -478,6 +486,65 @@ function setupContentGroups() {
   })
 }
 
+// Interactive demos (::: demo): tải file HTML rồi đặt vào iframe sandbox, xem demoFrame.js
+function getDemoFrames() {
+  return Array.from(contentEl.value?.querySelectorAll('iframe.md-demo-frame') || [])
+}
+
+function currentDemoTheme() {
+  return { dark: themeStore.isDark, vars: collectThemeVars(document.documentElement) }
+}
+
+async function loadDemo(holder) {
+  const src = holder.dataset.demoSrc
+  holder.classList.add('is-demo-loading')
+
+  try {
+    if (!src) throw new Error('Missing demo path')
+    const res = await fetch(src)
+    const text = await res.text()
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+
+    const frame = document.createElement('iframe')
+    frame.className = 'md-demo-frame'
+    // allow-scripts nhưng KHÔNG allow-same-origin: demo không truy cập được site
+    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.setAttribute('title', src.split('/').pop() || 'demo')
+    frame.style.height = `${Number(holder.dataset.demoHeight) || DEMO_DEFAULT_HEIGHT}px`
+    frame.srcdoc = buildDemoDocument(text, { src, ...currentDemoTheme() })
+
+    holder.prepend(frame)
+    holder.classList.add('is-demo-ready')
+  } catch (err) {
+    console.error('Demo load failed:', src, err)
+    holder.classList.add('is-demo-error')
+  } finally {
+    holder.classList.remove('is-demo-loading')
+  }
+}
+
+async function setupDemos() {
+  const holders = contentEl.value?.querySelectorAll('.md-demo:not(.is-demo-ready)')
+  if (!holders?.length) return
+  await Promise.all(Array.from(holders, loadDemo))
+}
+
+function onDemoMessage(e) {
+  if (e.data?.type !== DEMO_MESSAGE_HEIGHT) return
+
+  // Iframe sandbox có origin "null": nhận diện bằng contentWindow thay vì origin
+  const frame = getDemoFrames().find((f) => f.contentWindow === e.source)
+  const height = Number(e.data.height)
+  if (!frame || !Number.isFinite(height) || height <= 0) return
+
+  frame.style.height = `${Math.min(Math.ceil(height), DEMO_MAX_HEIGHT)}px`
+}
+
+function syncDemoTheme() {
+  const message = { type: DEMO_MESSAGE_THEME, ...currentDemoTheme() }
+  getDemoFrames().forEach((frame) => frame.contentWindow?.postMessage(message, '*'))
+}
+
 // Scroll to anchor from URL on page load (e.g. #/route/path/#heading-id)
 function scrollToAnchorFromUrl() {
   const hash = window.location.hash // e.g. "#/posts/view/.../i2c/#i2c-master"
@@ -551,6 +618,7 @@ watch(
   () => themeStore.isDark,
   async () => {
     await nextTick()
+    syncDemoTheme()
     await rerenderMermaidDiagrams(contentEl.value)
   },
 )
@@ -603,6 +671,9 @@ watchEffect(async () => {
   // Collapse long code blocks after code/content groups are in their final DOM shape
   setupCollapsibleCodeBlocks()
 
+  // Interactive demos load in the background; the page does not wait for them
+  setupDemos()
+
   setupScrollSpy()
 
   // Scroll to anchor if URL contains one (e.g. #/route/path/#heading-id)
@@ -612,11 +683,13 @@ watchEffect(async () => {
 onMounted(async () => {
   contentEl.value?.addEventListener('click', onContentClick)
   document.addEventListener('keydown', handleKeydown)
+  window.addEventListener('message', onDemoMessage)
 })
 
 onBeforeUnmount(() => {
   contentEl.value?.removeEventListener('click', onContentClick)
   document.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('message', onDemoMessage)
 })
 </script>
 

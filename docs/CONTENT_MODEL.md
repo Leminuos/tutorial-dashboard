@@ -144,7 +144,7 @@ Page assets:
 
 - `examples`: list of folders relative to the page folder, as `"example/char_device"` or `{ "name": "I2C", "path": "example/i2c_driver" }`. All files below the folder become the example files.
 - `attachments`: list of files relative to the page folder.
-- If neither is declared and the entry is a folder page, assets are auto-collected: `example/*` subfolders become examples, and remaining non-markdown, non-image files outside `img/` become attachments.
+- If neither is declared and the entry is a folder page, assets are auto-collected: `example/*` subfolders become examples, and remaining non-markdown, non-image files outside `img/` and `demo/` become attachments.
 - Markdown-file entries share a folder with sibling pages, so they never auto-collect; declare their assets explicitly.
 
 Tutorial URLs:
@@ -222,7 +222,7 @@ It can also be a dictionary where object keys become post ids after slugificatio
 Rules:
 
 - Post category metadata is fetched lazily per category.
-- Image files and `img` folders are skipped in posts navigation.
+- Image files, `img` folders and `demo` folders are skipped in posts navigation.
 - A post detail can point to a markdown file or to a folder containing `README.md`.
 - Related posts are matched by shared tags within the same category.
 
@@ -232,6 +232,41 @@ Post URLs:
 #/posts/:category
 #/posts/view/:section/:path+
 ```
+
+## Markdown Extensions
+
+Configured in [src/service/markdown/createMarkdownRenderer.js](D:/Tutorial/Web/6.Project/tutorial-dashboard/src/service/markdown/createMarkdownRenderer.js). Markdown-it runs with `html: true` and `breaks: true`, so every newline inside a paragraph becomes `<br>`: write each paragraph on one line.
+
+| Container | Purpose |
+| --- | --- |
+| `::: tip [title]`, `::: warning [title]`, `::: note [title]` | Callout blocks; the title supports inline markdown |
+| `:::: code-group` with ```` ```lang [file] ```` blocks | Tabs, one per code block |
+| `::: explain [title]` | Explanation card attached to the code block above it (inside a code-group: to that tab) |
+| `:::: content-group` with `::: tab [title]` | Tabs of markdown content |
+| `::: demo <path> [height]` | Interactive HTML page embedded in a sandboxed iframe |
+
+Relative paths in images and `::: demo` resolve against the folder of the markdown file.
+
+### Interactive demos
+
+```md
+::: demo demo/drag-vs-tap.html 420
+Optional markdown fallback, shown only if the demo cannot be loaded.
+:::
+```
+
+- The demo is a standalone HTML file (HTML + CSS + JS, no build step), usually in a `demo/` folder next to the markdown file. `demo/` folders are not listed as attachments nor in posts navigation.
+- `raw.githubusercontent.com` serves HTML as `text/plain` with a sandbox CSP, so it cannot be an iframe `src`. [MarkdownViewer](D:/Tutorial/Web/6.Project/tutorial-dashboard/src/components/viewers/MarkdownViewer.vue) fetches the file and puts it in `<iframe sandbox="allow-scripts" srcdoc>`, built by [demoFrame.js](D:/Tutorial/Web/6.Project/tutorial-dashboard/src/service/markdown/demoFrame.js).
+- Without `allow-same-origin` the demo runs in an opaque origin: it cannot read the site's storage, cookies, or DOM, and its CSS cannot leak into the page.
+- The site injects a `<base>` pointing at the demo folder (relative assets keep working) and a bootstrap script that:
+  - sets `class="dark"` and `data-theme` on the demo's `<html>`, and copies the site color variables (`--md-c-bg`, `--md-c-bg-soft`, `--md-c-divider`, `--md-c-text-1`, `--md-c-brand`, ...) onto it, again on every theme switch;
+  - reports the height of `<body>` so the iframe fits its content. `[height]` is only the initial height.
+
+Rules for demo authors:
+
+- Use the site variables with fallbacks, e.g. `background: var(--md-c-bg, #fff)`, so the file also looks right when opened directly. Redraw canvases on theme change by listening for `message` events of type `md-demo:theme`.
+- Do not set `height: 100%` on `html`/`body`: the iframe height follows the body height.
+- Keep the demo self-contained: no CDN scripts, no network calls.
 
 ## Slugs and Titles
 

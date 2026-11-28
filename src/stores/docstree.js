@@ -644,7 +644,8 @@ function collectPageAssets(sectionFiles, pageDir, pagePath, entry, autoCollect) 
       .filter(path => {
         if (!path.startsWith(`${pageDir}/`)) return false
         if (claimed.has(path)) return false
-        if (path.slice(pageDir.length + 1).split('/').some(p => p.toLowerCase() === 'img')) return false
+        // img/ chứa ảnh của bài, demo/ chứa trang tương tác nhúng bằng `::: demo`
+        if (path.slice(pageDir.length + 1).split('/').some(p => ['img', 'demo'].includes(p.toLowerCase()))) return false
         const type = getFileType(baseName(path))
         return type !== 'markdown' && type !== 'image'
       })
@@ -679,9 +680,9 @@ function buildTreeDoc(docData, layout) {
     const parts = filePath.split('/')
     if (parts.length < 2) continue
 
-    // For posts: skip img folders and image files
+    // For posts: skip img/ and demo/ folders and image files
     if (skipImg) {
-      if (parts.slice(1, -1).some(p => p.toLowerCase() === 'img')) continue
+      if (parts.slice(1, -1).some(p => ['img', 'demo'].includes(p.toLowerCase()))) continue
       const fileType = getFileType(parts[parts.length - 1])
       if (fileType === 'image') continue
     }

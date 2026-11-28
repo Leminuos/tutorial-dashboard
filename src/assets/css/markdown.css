@@ -732,6 +732,48 @@ html.dark .md-content .md-custom-block {
     0 1px 2px rgba(0, 0, 0, .18);
 }
 
+/* Interactive demo (::: demo): iframe sandbox chứa trang HTML tương tác */
+.md-content .md-demo {
+  margin: var(--md-block-space) 0;
+  border: 1px solid var(--md-c-divider-light);
+  border-radius: 8px;
+  background: var(--md-c-bg-soft);
+  overflow: hidden;
+}
+
+.md-content .md-demo-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.md-content .md-demo-fallback {
+  padding: 12px 16px;
+}
+
+.md-content .md-demo-fallback:empty,
+.md-content .md-demo.is-demo-ready > .md-demo-fallback {
+  display: none;
+}
+
+.md-content .md-demo.is-demo-loading::before,
+.md-content .md-demo.is-demo-error::before {
+  display: block;
+  padding: 12px 16px;
+  font-size: 0.9em;
+}
+
+.md-content .md-demo.is-demo-loading::before {
+  content: 'Đang tải demo…';
+  color: var(--md-c-text-3);
+}
+
+.md-content .md-demo.is-demo-error::before {
+  content: 'Không tải được demo';
+  color: var(--md-c-yellow);
+}
+
 @media (max-width: 960px) {
   .md-content {
     --md-flow-space: 1em;

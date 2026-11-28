@@ -14,6 +14,18 @@ import katex from 'katex'
  */
 import { slugify } from "@/utils/slugify"
 
+/**
+ * Đổi đường dẫn relative (img/a.png, demo/b.html) thành URL tuyệt đối,
+ * tính từ thư mục của file markdown (env.baseUrl). URL tuyệt đối giữ nguyên.
+ */
+function resolveRelativeUrl(src, env) {
+  const isAbsolute =
+    /^https?:\/\//i.test(src) || src.startsWith("/") || src.startsWith("data:")
+
+  if (isAbsolute || !env?.baseUrl) return src
+  return new URL(src, env.baseUrl).href
+}
+
 export function createMarkdownRenderer() {
   const md = new MarkdownIt({
     html: true,
@@ -113,6 +125,30 @@ export function createMarkdownRenderer() {
         return `<div class="md-warning md-custom-block"><p class="md-custom-block-title">${title}</p>\n`
       }
       return `</div>\n`
+    }
+  })
+
+  /**
+   * Demo container - nhúng một trang HTML tương tác (HTML + CSS + JS) nằm cạnh file markdown.
+   * Trang được MarkdownViewer tải về và đặt vào một iframe sandbox, xem service/markdown/demoFrame.js.
+   * Usage:
+   * ::: demo demo/drag-vs-tap.html
+   * :::
+   * Tham số thứ hai (tuỳ chọn) là chiều cao ban đầu tính bằng px, dùng tới khi demo tự báo chiều cao:
+   * ::: demo demo/drag-vs-tap.html 420
+   * :::
+   * Nội dung markdown giữa hai dấu ::: là bản dự phòng, chỉ hiện khi không tải được demo.
+   */
+  md.use(container, 'demo', {
+    render(tokens, idx, _options, env) {
+      if (tokens[idx].nesting === 1) {
+        const [path = '', height = ''] = tokens[idx].info.trim().slice(4).trim().split(/\s+/)
+        const src = path ? resolveRelativeUrl(path, env) : ''
+        const heightAttr = /^\d+$/.test(height) ? ` data-demo-height="${height}"` : ''
+        // Không xuống dòng sau thẻ mở: fallback rỗng phải khớp CSS :empty
+        return `<div class="md-demo" data-demo-src="${md.utils.escapeHtml(src)}"${heightAttr}><div class="md-demo-fallback">`
+      }
+      return `</div></div>\n`
     }
   })
 
@@ -305,23 +341,17 @@ export function createMarkdownRenderer() {
   }
 
   /**
-   * Thêm đoạn hook khi render img, chuyển đường dẫn relative thành absolute
+   * Thêm đoạn hook khi render img, chuyển đường dẫn relative thành absolute.
+   * Phần còn lại giao cho rule mặc định để giữ alt text của ảnh.
    */
+  const defaultImage = md.renderer.rules.image
   md.renderer.rules.image = (tokens, idx, options, env, self) => {
     const token = tokens[idx]
     const src = token.attrGet("src")
 
-    if (src && env?.baseUrl) {
-      const isAbsolute =
-        /^https?:\/\//i.test(src) || src.startsWith("/") || src.startsWith("data:")
+    if (src) token.attrSet("src", resolveRelativeUrl(src, env))
 
-      if (!isAbsolute) {
-        const resolved = new URL(src, env.baseUrl).href
-        token.attrSet("src", resolved)
-      }
-    }
-
-    return self.renderToken(tokens, idx, options)
+    return defaultImage(tokens, idx, options, env, self)
   };
 
   function render(md_text, md_url, { resolveDocLink } = {}) {
